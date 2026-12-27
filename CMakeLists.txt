@@ -1,0 +1,36 @@
+cmake_minimum_required(VERSION 3.20)
+project(BriansSoftwareWindowsMobile VERSION 0.3.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+find_package(SDL2 REQUIRED)
+
+set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/imgui)
+set(IMGUI_SOURCES
+    ${IMGUI_DIR}/imgui.cpp
+    ${IMGUI_DIR}/imgui_draw.cpp
+    ${IMGUI_DIR}/imgui_tables.cpp
+    ${IMGUI_DIR}/imgui_widgets.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_sdlrenderer2.cpp
+)
+
+add_executable(bswm-shell
+    src/main.cpp
+    src/shell/live_tile_grid.cpp
+    src/shell/action_center.cpp
+    src/shell/lock_screen.cpp
+    src/shell/all_apps_drawer.cpp
+    ${IMGUI_SOURCES}
+)
+
+target_include_directories(bswm-shell PRIVATE
+    include
+    ${SDL2_INCLUDE_DIRS}
+    ${IMGUI_DIR}
+    ${IMGUI_DIR}/backends
+)
+
+target_link_libraries(bswm-shell PRIVATE ${SDL2_LIBRARIES})
