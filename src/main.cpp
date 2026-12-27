@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Brian Croner / Brians Software
 
+#include "apps/builtin_apps.hpp"
 #include "shell/action_center.hpp"
 #include "shell/all_apps_drawer.hpp"
 #include "shell/live_tile_grid.hpp"
@@ -101,6 +102,7 @@ int main(int argc, char** argv) {
     bswm::shell::ActionCenter action_center;
     bswm::shell::LockScreen lock_screen;
     bswm::shell::AllAppsDrawer all_apps;
+    bswm::apps::BuiltinApps builtin_apps;
 
     std::string active_status = "Swipe left for All Apps • Pull top bar for Action Center";
     std::string continuum_window_title = "BriansWord — CleanRoomSpec.md";
@@ -187,6 +189,7 @@ int main(int argc, char** argv) {
         action_center.update(dt);
         lock_screen.update(dt);
         all_apps.update(dt);
+        builtin_apps.update(dt);
 
         ImGui_ImplSDLRenderer2_NewFrame();
         ImGui_ImplSDL2_NewFrame();
@@ -229,7 +232,7 @@ int main(int argc, char** argv) {
                     ImGui::PushID((int)i);
                     ImGui::InvisibleButton("##tile", ImVec2(w, tile_h));
                     grid.set_pressed(i, ImGui::IsItemActive());
-                    if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) { active_status = "Launching: " + tile.exec_command + " (" + tile.title + ")"; }
+                    if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) { builtin_apps.launch(tile.exec_command); active_status = "Active: " + tile.title; }
                     if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) { grid.trigger_flip(i); }
                     ImGui::PopID();
                 }
@@ -287,7 +290,8 @@ int main(int argc, char** argv) {
                         ImGui::SetCursorScreenPos(ImVec2(drawer_x + 70.0f, ay));
                         ImGui::PushID((int)(800 + idx));
                         if (ImGui::InvisibleButton("##appitem", ImVec2(fw - 155.0f, 40.0f))) {
-                            active_status = "Launching: " + apps[idx].exec_command + " (" + apps[idx].name + ")";
+                            builtin_apps.launch(apps[idx].exec_command);
+                            active_status = "Active: " + apps[idx].name;
                             all_apps.close();
                         }
                         ImGui::PopID();
@@ -373,6 +377,10 @@ int main(int argc, char** argv) {
                 }
             }
 
+            if (builtin_apps.is_app_open() && !action_center.is_open()) {
+                builtin_apps.render(0.0f, 32.0f, fw, fh - 102.0f, false);
+            }
+
             const float nav_h = 44.0f, nav_y = fh - nav_h;
             dl->AddRectFilled(ImVec2(0.0f, nav_y - 26.0f), ImVec2(fw, nav_y), IM_COL32(18, 18, 18, 240));
             dl->AddText(nullptr, 14.0f, ImVec2(14.0f, nav_y - 21.0f), IM_COL32(160, 210, 255, 255), active_status.c_str());
@@ -380,6 +388,26 @@ int main(int argc, char** argv) {
             dl->AddText(ImVec2(fw * 0.20f, nav_y + 12.0f), IM_COL32(255, 255, 255, 255), "<");
             dl->AddText(ImVec2(fw * 0.49f, nav_y + 12.0f), IM_COL32(255, 255, 255, 255), "[#]");
             dl->AddText(ImVec2(fw * 0.78f, nav_y + 12.0f), IM_COL32(255, 255, 255, 255), "Q");
+
+            if (!lock_screen.is_locked()) {
+                ImGui::SetCursorScreenPos(ImVec2(fw * 0.12f, nav_y));
+                if (ImGui::InvisibleButton("##navback", ImVec2(fw * 0.22f, nav_h))) {
+                    if (builtin_apps.is_app_open()) { builtin_apps.close(); active_status = "Returned to Start"; }
+                    else if (all_apps.is_open()) { all_apps.close(); }
+                }
+                ImGui::SetCursorScreenPos(ImVec2(fw * 0.39f, nav_y));
+                if (ImGui::InvisibleButton("##navstart", ImVec2(fw * 0.22f, nav_h))) {
+                    builtin_apps.close();
+                    all_apps.close();
+                    action_center.close();
+                    active_status = "Start Screen";
+                }
+                ImGui::SetCursorScreenPos(ImVec2(fw * 0.68f, nav_y));
+                if (ImGui::InvisibleButton("##navsearch", ImVec2(fw * 0.22f, nav_h))) {
+                    builtin_apps.launch("bswm-browser");
+                    active_status = "Active: BriansWeb";
+                }
+            }
 
             if (lock_screen.is_locked()) {
                 const float offset_y = -fh * lock_screen.unlock_progress();
@@ -397,10 +425,15 @@ int main(int argc, char** argv) {
 
             dl->AddRectFilled(ImVec2(140.0f, 44.0f), ImVec2(fw - 80.0f, desk_h - 44.0f), IM_COL32(24, 26, 30, 255));
             dl->AddRectFilled(ImVec2(140.0f, 44.0f), ImVec2(fw - 80.0f, 78.0f), IM_COL32(0, 120, 215, 255));
-            dl->AddText(ImVec2(154.0f, 52.0f), IM_COL32(255, 255, 255, 255), continuum_window_title.c_str());
-            dl->AddText(ImVec2(164.0f, 102.0f), IM_COL32(220, 230, 240, 255), "Continuum External Monitor Mode — BriansSoftwareWindowsMobile v0.3.0");
-            dl->AddText(ImVec2(164.0f, 134.0f), IM_COL32(170, 185, 205, 255), "• Clean-room C++20 / SDL2 / Dear ImGui shell running at full desktop resolution");
-            dl->AddText(ImVec2(164.0f, 162.0f), IM_COL32(170, 185, 205, 255), "• Click Start on the taskbar or click Undock Phone to return to mobile UI");
+            std::string win_title = builtin_apps.is_app_open() ? builtin_apps.active_title() : continuum_window_title;
+            dl->AddText(ImVec2(154.0f, 52.0f), IM_COL32(255, 255, 255, 255), win_title.c_str());
+            if (builtin_apps.is_app_open() && !continuum_start_open) {
+                builtin_apps.render(140.0f, 78.0f, fw - 220.0f, desk_h - 122.0f, true);
+            } else {
+                dl->AddText(ImVec2(164.0f, 102.0f), IM_COL32(220, 230, 240, 255), "Continuum External Monitor Mode — BriansSoftwareWindowsMobile v0.4.0");
+                dl->AddText(ImVec2(164.0f, 134.0f), IM_COL32(170, 185, 205, 255), "• Launch Phone, Messaging, or BriansWeb from [#] Start to run them in desktop mode");
+                dl->AddText(ImVec2(164.0f, 162.0f), IM_COL32(170, 185, 205, 255), "• Click Undock Phone on the taskbar to return to the mobile portrait shell");
+            }
 
             if (continuum_start_open) {
                 dl->AddRectFilled(ImVec2(0.0f, desk_h - 460.0f), ImVec2(460.0f, desk_h), IM_COL32(18, 20, 24, 250));
@@ -414,6 +447,7 @@ int main(int argc, char** argv) {
                     ImGui::SetCursorScreenPos(ImVec2(18.0f, ry));
                     ImGui::PushID((int)(2000 + i));
                     if (ImGui::InvisibleButton("##capp", ImVec2(420.0f, 32.0f))) {
+                        builtin_apps.launch(apps[i].exec_command);
                         continuum_window_title = apps[i].name + " (" + apps[i].exec_command + ")";
                         continuum_start_open = false;
                     }
