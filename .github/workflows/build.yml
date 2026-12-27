@@ -17,7 +17,7 @@ jobs:
         run: python3 scripts/verify_headers.py
 
   build:
-    name: Build (${{ matrix.os }})
+    name: Build & Headless Smoke Test (${{ matrix.os }})
     needs: spdx-check
     runs-on: ${{ matrix.os }}
     strategy:
@@ -28,11 +28,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install SDL2 (Linux)
+      - name: Install SDL2 & Xvfb (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build libsdl2-dev
+          sudo apt-get install -y cmake ninja-build libsdl2-dev xvfb
 
       - name: Install SDL2 (macOS)
         if: runner.os == 'macOS'
@@ -48,3 +48,11 @@ jobs:
 
       - name: Build bswm-shell
         run: cmake --build build --parallel
+
+      - name: Run Headless Smoke Test (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a ./build/bswm-shell --headless
+
+      - name: Run Headless Smoke Test (macOS)
+        if: runner.os == 'macOS'
+        run: ./build/bswm-shell --headless

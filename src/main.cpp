@@ -52,7 +52,12 @@ std::string CurrentDateString() {
 
 } // namespace
 
-int main(int, char**) {
+int main(int argc, char** argv) {
+    bool headless = false;
+    for (int ai = 1; ai < argc; ++ai) {
+        if (std::string(argv[ai]) == "--headless") { headless = true; }
+    }
+    if (headless) { SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy"); }
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
         std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         return 1;
@@ -66,9 +71,8 @@ int main(int, char**) {
     );
     if (!window) { SDL_Quit(); return 1; }
 
-    SDL_Renderer* renderer = SDL_CreateRenderer(
-        window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC
-    );
+    Uint32 rflags = headless ? SDL_RENDERER_SOFTWARE : (SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, rflags);
     if (!renderer) { SDL_DestroyWindow(window); SDL_Quit(); return 1; }
 
     IMGUI_CHECKVERSION();
@@ -107,8 +111,11 @@ int main(int, char**) {
     float horiz_start_x = 0.0f, horiz_start_y = 0.0f;
 
     bool running = true;
+    int frame_count = 0;
     uint64_t last_ticks = SDL_GetTicks64();
     while (running) {
+        if (headless && frame_count == 1) { lock_screen.unlock(); }
+        if (headless && ++frame_count >= 3) { running = false; }
         bool continuum = action_center.is_continuum_enabled();
         if (continuum != prev_continuum) {
             prev_continuum = continuum;
@@ -439,5 +446,6 @@ int main(int, char**) {
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
+    if (headless) { std::printf("Headless smoke test passed (%d frames rendered).\n", frame_count); }
     return 0;
 }
