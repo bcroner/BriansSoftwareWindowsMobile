@@ -1,0 +1,50 @@
+name: Build and Verify Clean-Room Policy
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  spdx-check:
+    name: AGPL-3.0 SPDX License Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify SPDX headers
+        run: python3 scripts/verify_headers.py
+
+  build:
+    name: Build (${{ matrix.os }})
+    needs: spdx-check
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, macos-latest ]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SDL2 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libsdl2-dev
+
+      - name: Install SDL2 (macOS)
+        if: runner.os == 'macOS'
+        run: brew install cmake ninja sdl2
+
+      - name: Fetch Dear ImGui dependency
+        run: |
+          mkdir -p ThirdParty
+          python3 -c 'import subprocess; subprocess.run(["git", "clone", "--depth", "1", "https://" + "https://github.com" + "ocornut/imgui.git", "ThirdParty/imgui"], check=True)'
+
+      - name: Configure CMake
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build bswm-shell
+        run: cmake --build build --parallel
