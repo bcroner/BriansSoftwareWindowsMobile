@@ -96,8 +96,16 @@ int main(int argc, char** argv) {
     grid.add_tile({"msg", "Messaging", "SMS", "Unread Thread", "Clean-room AGPLv3 build active.", "bswm-sms", bswm::shell::TileSize::Medium, 0, 120, 215});
     grid.add_tile({"mail", "BriansMail", "MAIL", "Inbox (2)", "BriansSoftwareWindowsMobile v0.3 ready", "bswm-mail", bswm::shell::TileSize::Wide, 0, 90, 158});
     grid.add_tile({"browser", "BriansWeb", "WEB", "", "", "bswm-browser", bswm::shell::TileSize::Medium, 0, 130, 114});
+    grid.add_tile({"calc", "Calc", "CALC", "", "", "bswm-calc", bswm::shell::TileSize::Small, 0, 120, 215});
+    grid.add_tile({"cam", "Camera", "CAM", "", "", "bswm-camera", bswm::shell::TileSize::Small, 80, 80, 80});
+    grid.add_tile({"music", "Music", "AUD", "", "", "bswm-music", bswm::shell::TileSize::Small, 232, 17, 35});
+    grid.add_tile({"files", "Files", "DIR", "", "", "bswm-files", bswm::shell::TileSize::Small, 218, 165, 32});
     grid.add_tile({"store", "App Store", "APPS", "AGPLv3 Catalog", "16 open-source packages available", "bswm-store", bswm::shell::TileSize::Medium, 180, 0, 158});
     grid.add_tile({"settings", "Settings", "SYS", "System Status", "Wayland / SDL2 Compositor - 60 FPS", "bswm-settings", bswm::shell::TileSize::Wide, 80, 80, 80});
+
+    int press_hold_idx = -1;
+    float press_hold_sec = 0.0f;
+    float press_start_x = 0.0f, press_start_y = 0.0f;
 
     bswm::shell::ActionCenter action_center;
     bswm::shell::LockScreen lock_screen;
@@ -144,9 +152,14 @@ int main(int argc, char** argv) {
             if (event.type == SDL_QUIT) {
                 running = false;
             } else if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_l) {
+                grid.set_edit_mode(false);
                 action_center.close();
                 all_apps.close();
                 lock_screen.lock();
+            } else if (event.type == SDL_KEYDOWN && (event.key.keysym.sym == SDLK_e || event.key.keysym.sym == SDLK_ESCAPE)) {
+                if (event.key.keysym.sym == SDLK_ESCAPE) { grid.set_edit_mode(false); }
+                else { grid.set_edit_mode(!grid.is_edit_mode()); }
+                active_status = grid.is_edit_mode() ? "Edit Mode: Drag tiles to reorder • Click [S/M/W] to resize" : "Start Screen";
             } else if (!continuum && event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
                 float mx = (float)event.button.x, my = (float)event.button.y;
                 if (lock_screen.is_locked()) {
@@ -164,6 +177,9 @@ int main(int argc, char** argv) {
                 else { action_center.update_drag(my, fh); }
             } else if (!continuum && event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
                 float mx = (float)event.button.x, my = (float)event.button.y;
+                press_hold_idx = -1;
+                press_hold_sec = 0.0f;
+                if (grid.is_dragging()) { grid.end_drag(); }
                 if (lock_screen.is_locked()) { lock_screen.end_swipe_up(); }
                 else { action_center.end_drag(); }
                 if (horiz_tracking) {
@@ -202,59 +218,135 @@ int main(int argc, char** argv) {
         dl->AddRectFilled(ImVec2(0, 0), ImVec2(fw, fh), IM_COL32(0, 0, 0, 255));
         if (!continuum) {
             const float slide_x = -fw * all_apps.slide_progress();
-            const float margin = 16.0f, gutter = 12.0f;
+            const float margin = 16.0f, gutter = 10.0f;
             const float usable_w = fw - margin * 2.0f;
-            const float med_w = (usable_w - gutter) * 0.5f;
-            const float tile_h = 136.0f;
-            float cursor_x = margin + slide_x, cursor_y = 44.0f - grid.scroll_offset();
+            auto layout = grid.compute_layout(margin + slide_x, 44.0f - grid.scroll_offset(), usable_w, gutter);
+
+            if (press_hold_idx >= 0 && !grid.is_dragging()) {
+                press_hold_sec += dt;
+                int imx = 0, imy = 0;
+                SDL_GetMouseState(&imx, &imy);
+                float moved = std::hypot((float)imx - press_start_x, (float)imy - press_start_y);
+                if (press_hold_sec >= 0.42f || (grid.is_edit_mode() && moved > 6.0f)) {
+                    grid.begin_drag((size_t)press_hold_idx, (float)imx, (float)imy);
+                    horiz_tracking = false;
+                    active_status = "Edit Mode: Drag to reorder • Click [S/M/W] to resize";
+                }
+            }
+
+            if (grid.is_dragging()) {
+                int imx = 0, imy = 0;
+                SDL_GetMouseState(&imx, &imy);
+                grid.update_drag((float)imx, (float)imy, layout);
+                layout = grid.compute_layout(margin + slide_x, 44.0f - grid.scroll_offset(), usable_w, gutter);
+            }
+
+            float max_bottom_y = 120.0f;
+            for (const auto& r : layout) { max_bottom_y = std::max(max_bottom_y, r.y + r.h); }
 
             auto& tiles = grid.tiles();
-            for (size_t i = 0; i < tiles.size(); ++i) {
+            auto render_single_tile = [&](size_t i, bool floating_drag) {
                 auto& tile = tiles[i];
-                const bool is_wide = (tile.size == bswm::shell::TileSize::Wide);
-                const float w = is_wide ? usable_w : med_w;
+                const auto& rect = layout[i];
                 const float angle = tile.flip_progress * kPi;
                 const float cos_a = std::cos(angle);
                 const bool show_back = (tile.flip_progress > 0.5f);
-                const float height_scale = std::max(0.04f, std::abs(cos_a)) * tile.press_scale;
-                const float width_scale = (1.0f - 0.04f * std::sin(angle)) * tile.press_scale;
-                const float draw_w = w * width_scale, draw_h = tile_h * height_scale;
-                const float center_x = cursor_x + w * 0.5f, center_y = cursor_y + tile_h * 0.5f;
+
+                float scale = tile.press_scale;
+                if (floating_drag) { scale = 1.06f; }
+                else if (grid.is_edit_mode() && grid.selected_index() != (int)i) {
+                    scale = 0.94f + 0.012f * std::sin(grid.edit_anim_phase() + (float)i * 1.3f);
+                }
+
+                const float height_scale = std::max(0.04f, std::abs(cos_a)) * scale;
+                const float width_scale = (1.0f - 0.04f * std::sin(angle)) * scale;
+                const float draw_w = rect.w * width_scale, draw_h = rect.h * height_scale;
+                float center_x = floating_drag ? grid.drag_x() : (rect.x + rect.w * 0.5f);
+                float center_y = floating_drag ? grid.drag_y() : (rect.y + rect.h * 0.5f);
+
                 ImVec2 p_min(center_x - draw_w * 0.5f, center_y - draw_h * 0.5f);
                 ImVec2 p_max(center_x + draw_w * 0.5f, center_y + draw_h * 0.5f);
 
                 const float shade = 0.65f + 0.35f * std::abs(cos_a);
-                dl->AddRectFilled(p_min, p_max, IM_COL32((uint8_t)std::min(255.0f, tile.r * shade), (uint8_t)std::min(255.0f, tile.g * shade), (uint8_t)std::min(255.0f, tile.b * shade), 255));
-                dl->AddRect(p_min, p_max, IM_COL32(255, 255, 255, 38), 0.0f, 0, 1.0f);
+                dl->AddRectFilled(p_min, p_max, IM_COL32(
+                    (uint8_t)std::min(255.0f, tile.r * shade),
+                    (uint8_t)std::min(255.0f, tile.g * shade),
+                    (uint8_t)std::min(255.0f, tile.b * shade), floating_drag ? 235 : 255));
+                ImU32 border_col = (grid.is_edit_mode() && grid.selected_index() == (int)i) ? IM_COL32(255, 255, 255, 240) : IM_COL32(255, 255, 255, 38);
+                dl->AddRect(p_min, p_max, border_col, 0.0f, 0, floating_drag ? 2.5f : 1.0f);
 
-                if (!lock_screen.is_locked() && !action_center.is_open() && !all_apps.is_open()) {
-                    ImGui::SetCursorScreenPos(ImVec2(cursor_x, cursor_y));
+                const bool can_interact = !lock_screen.is_locked() && !action_center.is_open() && !all_apps.is_open() && !builtin_apps.is_app_open();
+                if (can_interact && !floating_drag) {
+                    ImGui::SetCursorScreenPos(ImVec2(rect.x, rect.y));
                     ImGui::PushID((int)i);
-                    ImGui::InvisibleButton("##tile", ImVec2(w, tile_h));
+                    ImGui::InvisibleButton("##tile", ImVec2(rect.w, rect.h));
                     grid.set_pressed(i, ImGui::IsItemActive());
-                    if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) { builtin_apps.launch(tile.exec_command); active_status = "Active: " + tile.title; }
-                    if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) { grid.trigger_flip(i); }
+                    if (ImGui::IsItemActivated()) {
+                        press_hold_idx = (int)i;
+                        press_hold_sec = 0.0f;
+                        int imx = 0, imy = 0;
+                        SDL_GetMouseState(&imx, &imy);
+                        press_start_x = (float)imx;
+                        press_start_y = (float)imy;
+                        if (grid.is_edit_mode()) { grid.set_selected_index((int)i); }
+                    }
+                    if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !grid.is_dragging()) {
+                        if (grid.is_edit_mode()) { grid.set_selected_index((int)i); }
+                        else { builtin_apps.launch(tile.exec_command); active_status = "Active: " + tile.title; }
+                    }
+                    if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && !grid.is_edit_mode()) { grid.trigger_flip(i); }
                     ImGui::PopID();
                 }
 
                 if (height_scale > 0.35f) {
-                    if (!show_back) {
+                    const bool is_small = (tile.size == bswm::shell::TileSize::Small);
+                    if (!show_back || is_small) {
                         ImVec2 glyph_sz = ImGui::CalcTextSize(tile.front_glyph.c_str());
-                        dl->AddText(ImVec2(center_x - glyph_sz.x * 0.5f, center_y - glyph_sz.y * 0.65f), IM_COL32(255, 255, 255, 245), tile.front_glyph.c_str());
-                        dl->AddText(ImVec2(p_min.x + 12.0f, p_max.y - 28.0f), IM_COL32(255, 255, 255, 255), tile.title.c_str());
+                        dl->AddText(ImVec2(center_x - glyph_sz.x * 0.5f, center_y - glyph_sz.y * (is_small ? 0.5f : 0.65f)), IM_COL32(255, 255, 255, 245), tile.front_glyph.c_str());
+                        if (!is_small) { dl->AddText(ImVec2(p_min.x + 12.0f, p_max.y - 28.0f), IM_COL32(255, 255, 255, 255), tile.title.c_str()); }
                     } else {
                         dl->AddText(ImVec2(p_min.x + 12.0f, p_min.y + 12.0f), IM_COL32(255, 255, 255, 255), tile.live_badge_title.c_str());
                         dl->AddText(nullptr, 15.0f, ImVec2(p_min.x + 12.0f, p_min.y + 38.0f), IM_COL32(235, 242, 255, 230), tile.live_badge_text.c_str(), nullptr, draw_w - 24.0f);
                         dl->AddText(nullptr, 14.0f, ImVec2(p_min.x + 12.0f, p_max.y - 24.0f), IM_COL32(255, 255, 255, 190), tile.title.c_str());
                     }
                 }
-                if (is_wide || cursor_x - slide_x > margin + 10.0f) { cursor_x = margin + slide_x; cursor_y += tile_h + gutter; }
-                else { cursor_x += w + gutter; }
-            }
 
-            if (!lock_screen.is_locked() && !action_center.is_open() && !all_apps.is_open()) {
-                ImGui::SetCursorScreenPos(ImVec2(fw - 132.0f + slide_x, cursor_y + 6.0f));
-                if (ImGui::Button("All apps ->", ImVec2(116.0f, 32.0f))) { all_apps.open(); }
+                if (can_interact && grid.is_edit_mode() && grid.selected_index() == (int)i && !grid.is_dragging()) {
+                    const float badge_sz = 26.0f;
+                    ImVec2 unpin_pos(p_max.x - badge_sz - 4.0f, p_min.y + 4.0f);
+                    dl->AddRectFilled(unpin_pos, ImVec2(unpin_pos.x + badge_sz, unpin_pos.y + badge_sz), IM_COL32(20, 20, 24, 245));
+                    dl->AddRect(unpin_pos, ImVec2(unpin_pos.x + badge_sz, unpin_pos.y + badge_sz), IM_COL32(255, 255, 255, 220));
+                    dl->AddText(nullptr, 14.0f, ImVec2(unpin_pos.x + 8.0f, unpin_pos.y + 5.0f), IM_COL32(255, 255, 255, 255), "X");
+                    ImGui::SetCursorScreenPos(unpin_pos);
+                    ImGui::PushID((int)(4000 + i));
+                    if (ImGui::InvisibleButton("##unpin", ImVec2(badge_sz, badge_sz))) { grid.remove_tile(i); active_status = "Unpinned tile from Start"; }
+                    ImGui::PopID();
+
+                    const char* sz_lbl = (tile.size == bswm::shell::TileSize::Small) ? "S" : (tile.size == bswm::shell::TileSize::Medium) ? "M" : "W";
+                    ImVec2 res_pos(p_max.x - badge_sz - 4.0f, p_max.y - badge_sz - 4.0f);
+                    dl->AddRectFilled(res_pos, ImVec2(res_pos.x + badge_sz, res_pos.y + badge_sz), IM_COL32(0, 120, 215, 250));
+                    dl->AddRect(res_pos, ImVec2(res_pos.x + badge_sz, res_pos.y + badge_sz), IM_COL32(255, 255, 255, 230));
+                    dl->AddText(nullptr, 14.0f, ImVec2(res_pos.x + 7.0f, res_pos.y + 5.0f), IM_COL32(255, 255, 255, 255), sz_lbl);
+                    ImGui::SetCursorScreenPos(res_pos);
+                    ImGui::PushID((int)(4500 + i));
+                    if (ImGui::InvisibleButton("##resize", ImVec2(badge_sz, badge_sz))) { grid.cycle_tile_size(i); active_status = std::string("Resized ") + tile.title + " -> " + sz_lbl; }
+                    ImGui::PopID();
+                }
+            };
+
+            for (size_t i = 0; i < tiles.size(); ++i) {
+                if ((int)i == grid.dragging_index()) { continue; }
+                render_single_tile(i, false);
+            }
+            if (grid.is_dragging() && grid.dragging_index() < (int)tiles.size()) { render_single_tile((size_t)grid.dragging_index(), true); }
+
+            if (!lock_screen.is_locked() && !action_center.is_open() && !all_apps.is_open() && !builtin_apps.is_app_open()) {
+                if (grid.is_edit_mode()) {
+                    ImGui::SetCursorScreenPos(ImVec2(margin + slide_x, max_bottom_y + 10.0f));
+                    if (ImGui::Button("Done Editing", ImVec2(128.0f, 32.0f))) { grid.set_edit_mode(false); active_status = "Start layout saved"; }
+                }
+                ImGui::SetCursorScreenPos(ImVec2(fw - 132.0f + slide_x, max_bottom_y + 10.0f));
+                if (ImGui::Button("All apps ->", ImVec2(116.0f, 32.0f))) { grid.set_edit_mode(false); all_apps.open(); }
             }
 
             if (all_apps.is_open()) {
