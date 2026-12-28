@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Brian Croner / Brians Software
 
 #include "apps/builtin_apps.hpp"
+#include "hal/telephony_hal.hpp"
 #include "shell/action_center.hpp"
 #include "shell/all_apps_drawer.hpp"
 #include "shell/live_tile_grid.hpp"
@@ -92,16 +93,25 @@ int main(int argc, char** argv) {
     ImGui_ImplSDLRenderer2_Init(renderer);
 
     bswm::shell::LiveTileGrid grid(4);
-    grid.add_tile({"phone", "Phone", "CALL", "Recent Call", "Brian Croner - Mobile (Just now)", "bswm-dialer", bswm::shell::TileSize::Medium, 16, 124, 16});
-    grid.add_tile({"msg", "Messaging", "SMS", "Unread Thread", "Clean-room AGPLv3 build active.", "bswm-sms", bswm::shell::TileSize::Medium, 0, 120, 215});
-    grid.add_tile({"mail", "BriansMail", "MAIL", "Inbox (2)", "BriansSoftwareWindowsMobile v0.3 ready", "bswm-mail", bswm::shell::TileSize::Wide, 0, 90, 158});
-    grid.add_tile({"browser", "BriansWeb", "WEB", "", "", "bswm-browser", bswm::shell::TileSize::Medium, 0, 130, 114});
-    grid.add_tile({"calc", "Calc", "CALC", "", "", "bswm-calc", bswm::shell::TileSize::Small, 0, 120, 215});
-    grid.add_tile({"cam", "Camera", "CAM", "", "", "bswm-camera", bswm::shell::TileSize::Small, 80, 80, 80});
-    grid.add_tile({"music", "Music", "AUD", "", "", "bswm-music", bswm::shell::TileSize::Small, 232, 17, 35});
-    grid.add_tile({"files", "Files", "DIR", "", "", "bswm-files", bswm::shell::TileSize::Small, 218, 165, 32});
-    grid.add_tile({"store", "App Store", "APPS", "AGPLv3 Catalog", "16 open-source packages available", "bswm-store", bswm::shell::TileSize::Medium, 180, 0, 158});
-    grid.add_tile({"settings", "Settings", "SYS", "System Status", "Wayland / SDL2 Compositor - 60 FPS", "bswm-settings", bswm::shell::TileSize::Wide, 80, 80, 80});
+    auto populate_default_tiles = [&]() {
+        grid.clear();
+        grid.add_tile({"phone", "Phone", "CALL", "Recent Call", "Brian Croner - Mobile (Just now)", "bswm-dialer", bswm::shell::TileSize::Medium, 16, 124, 16});
+        grid.add_tile({"msg", "Messaging", "SMS", "Unread Thread", "Clean-room AGPLv3 build active.", "bswm-sms", bswm::shell::TileSize::Medium, 0, 120, 215});
+        grid.add_tile({"mail", "BriansMail", "MAIL", "Inbox (2)", "BriansSoftwareWindowsMobile v0.6 ready", "bswm-mail", bswm::shell::TileSize::Wide, 0, 90, 158});
+        grid.add_tile({"browser", "BriansWeb", "WEB", "", "", "bswm-browser", bswm::shell::TileSize::Medium, 0, 130, 114});
+        grid.add_tile({"calc", "Calc", "CALC", "", "", "bswm-calc", bswm::shell::TileSize::Small, 0, 120, 215});
+        grid.add_tile({"cam", "Camera", "CAM", "", "", "bswm-camera", bswm::shell::TileSize::Small, 80, 80, 80});
+        grid.add_tile({"music", "Music", "AUD", "", "", "bswm-music", bswm::shell::TileSize::Small, 232, 17, 35});
+        grid.add_tile({"files", "Files", "DIR", "", "", "bswm-files", bswm::shell::TileSize::Small, 218, 165, 32});
+        grid.add_tile({"store", "App Store", "APPS", "AGPLv3 Catalog", "16 open-source packages available", "bswm-store", bswm::shell::TileSize::Medium, 180, 0, 158});
+        grid.add_tile({"settings", "Settings", "SYS", "System Status", "Wayland / SDL2 Compositor - 60 FPS", "bswm-settings", bswm::shell::TileSize::Wide, 80, 80, 80});
+    };
+    if (!grid.load_layout()) {
+        populate_default_tiles();
+        grid.save_layout();
+    }
+    bswm::hal::LinuxDbusTelephonyHAL telephony_hal;
+    auto signal_status = telephony_hal.query_signal();
 
     int press_hold_idx = -1;
     float press_hold_sec = 0.0f;
@@ -343,7 +353,9 @@ int main(int argc, char** argv) {
             if (!lock_screen.is_locked() && !action_center.is_open() && !all_apps.is_open() && !builtin_apps.is_app_open()) {
                 if (grid.is_edit_mode()) {
                     ImGui::SetCursorScreenPos(ImVec2(margin + slide_x, max_bottom_y + 10.0f));
-                    if (ImGui::Button("Done Editing", ImVec2(128.0f, 32.0f))) { grid.set_edit_mode(false); active_status = "Start layout saved"; }
+                    if (ImGui::Button("Done", ImVec2(76.0f, 32.0f))) { grid.set_edit_mode(false); grid.save_layout(); active_status = "Layout saved to ~/.config/bswm"; }
+                    ImGui::SetCursorScreenPos(ImVec2(margin + 84.0f + slide_x, max_bottom_y + 10.0f));
+                    if (ImGui::Button("Reset", ImVec2(76.0f, 32.0f))) { populate_default_tiles(); grid.save_layout(); grid.set_edit_mode(false); active_status = "Default layout restored"; }
                 }
                 ImGui::SetCursorScreenPos(ImVec2(fw - 132.0f + slide_x, max_bottom_y + 10.0f));
                 if (ImGui::Button("All apps ->", ImVec2(116.0f, 32.0f))) { grid.set_edit_mode(false); all_apps.open(); }
@@ -392,6 +404,7 @@ int main(int argc, char** argv) {
                         ImGui::PushID((int)(1100 + idx));
                         if (ImGui::Button("Pin", ImVec2(54.0f, 28.0f))) {
                             grid.add_tile({apps[idx].id, apps[idx].name, apps[idx].glyph, apps[idx].name, "Pinned from All Apps", apps[idx].exec_command, bswm::shell::TileSize::Medium, apps[idx].r, apps[idx].g, apps[idx].b});
+                            grid.save_layout();
                             active_status = "Pinned " + apps[idx].name + " to Start";
                             all_apps.close();
                         }
@@ -420,7 +433,8 @@ int main(int argc, char** argv) {
                 }
             }
             dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(fw, 32.0f), IM_COL32(0, 0, 0, 230));
-            dl->AddText(ImVec2(16.0f, 7.0f), IM_COL32(230, 230, 230, 255), "5G  ||||  Wi-Fi");
+            std::string top_radio = signal_status.carrier_name + "  ||||  " + signal_status.wifi_ssid;
+            dl->AddText(ImVec2(16.0f, 7.0f), IM_COL32(230, 230, 230, 255), top_radio.c_str());
             std::string time_str = CurrentTimeString();
             ImVec2 time_sz = ImGui::CalcTextSize(time_str.c_str());
             dl->AddText(ImVec2(fw - time_sz.x - 16.0f, 7.0f), IM_COL32(255, 255, 255, 255), time_str.c_str());
@@ -445,7 +459,7 @@ int main(int argc, char** argv) {
                         dl->AddText(nullptr, 13.0f, ImVec2(bx + 8.0f, by + 32.0f), IM_COL32(240, 240, 240, 240), toggles[idx].label.c_str());
                         ImGui::SetCursorScreenPos(ImVec2(bx, by));
                         ImGui::PushID((int)(100 + idx));
-                        if (ImGui::InvisibleButton("##qtoggle", ImVec2(btn_w, btn_h))) { action_center.toggle_setting(toggles[idx].id); }
+                        if (ImGui::InvisibleButton("##qtoggle", ImVec2(btn_w, btn_h))) { action_center.toggle_setting(toggles[idx].id); if (toggles[idx].id == "wifi") telephony_hal.set_wifi_enabled(toggles[idx].enabled); if (toggles[idx].id == "cell") telephony_hal.set_wwan_enabled(toggles[idx].enabled); }
                         ImGui::PopID();
                     }
                     float notif_y = 182.0f;

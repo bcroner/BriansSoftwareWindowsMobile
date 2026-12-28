@@ -11,9 +11,9 @@
 namespace bswm::shell {
 
 enum class TileSize : uint8_t {
-    Small = 1,   // 1x1 grid cell
-    Medium = 2,  // 2x2 grid cells
-    Wide = 4     // 4x2 grid cells
+    Small = 1,
+    Medium = 2,
+    Wide = 4
 };
 
 struct TileRect {
@@ -46,16 +46,20 @@ public:
     explicit LiveTileGrid(int columns = 4);
 
     void add_tile(LiveTile tile);
+    void clear() noexcept { tiles_.clear(); selected_index_ = -1; dragging_index_ = -1; }
     void remove_tile(size_t index);
     void cycle_tile_size(size_t index);
     void move_tile(size_t from_index, size_t to_index);
+
+    [[nodiscard]] static std::string default_config_path();
+    bool save_layout(const std::string& path = default_config_path()) const;
+    bool load_layout(const std::string& path = default_config_path());
 
     void update(float dt_seconds);
     void trigger_flip(size_t index);
     void set_pressed(size_t index, bool pressed);
     void on_touch_scroll(float delta_y);
 
-    // Edit / drag-and-drop state
     void set_edit_mode(bool enabled) noexcept;
     [[nodiscard]] bool is_edit_mode() const noexcept { return edit_mode_; }
     [[nodiscard]] int selected_index() const noexcept { return selected_index_; }
@@ -70,7 +74,6 @@ public:
     [[nodiscard]] float drag_y() const noexcept { return drag_curr_y_; }
     [[nodiscard]] float edit_anim_phase() const noexcept { return edit_phase_; }
 
-    // Computes 4-column Metro grid positions for all tiles
     [[nodiscard]] std::vector<TileRect> compute_layout(float start_x, float start_y, float usable_w, float gutter) const;
 
     [[nodiscard]] std::vector<LiveTile>& tiles() noexcept { return tiles_; }
@@ -83,8 +86,6 @@ private:
     bool edit_mode_{false};
     int selected_index_{-1};
     int dragging_index_{-1};
-    float drag_offset_x_{0.0f};
-    float drag_offset_y_{0.0f};
     float drag_curr_x_{0.0f};
     float drag_curr_y_{0.0f};
     float edit_phase_{0.0f};

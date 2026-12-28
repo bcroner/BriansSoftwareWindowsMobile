@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(BriansSoftwareWindowsMobile VERSION 0.4.0 LANGUAGES CXX)
+project(BriansSoftwareWindowsMobile VERSION 0.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,6 +24,7 @@ add_executable(bswm-shell
     src/shell/lock_screen.cpp
     src/shell/all_apps_drawer.cpp
     src/apps/builtin_apps.cpp
+    src/hal/linux_dbus_telephony_hal.cpp
     ${IMGUI_SOURCES}
 )
 

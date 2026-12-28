@@ -4,3 +4,4 @@ build/
 *.a
 bswm-shell
 ThirdParty/
+dist/
