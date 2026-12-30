@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(BriansSoftwareWindowsMobile VERSION 0.6.0 LANGUAGES CXX)
+project(BriansSoftwareWindowsMobile VERSION 0.6.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,6 +16,9 @@ set(IMGUI_SOURCES
     ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp
     ${IMGUI_DIR}/backends/imgui_impl_sdlrenderer2.cpp
 )
+
+add_library(bswm_net STATIC deps/BriansSoftwareNet/src/bs_net.c src/net/WinMobileNetBridge.cpp)
+target_include_directories(bswm_net PUBLIC deps/BriansSoftwareNet/include)
 
 add_executable(bswm-shell
     src/main.cpp
@@ -35,4 +38,4 @@ target_include_directories(bswm-shell PRIVATE
     ${IMGUI_DIR}/backends
 )
 
-target_link_libraries(bswm-shell PRIVATE ${SDL2_LIBRARIES})
+target_link_libraries(bswm-shell PRIVATE bswm_net ${SDL2_LIBRARIES})
