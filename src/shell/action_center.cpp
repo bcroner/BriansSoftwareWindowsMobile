@@ -4,23 +4,21 @@
 #include "shell/action_center.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <ctime>
 
 namespace bswm::shell {
 
 ActionCenter::ActionCenter() {
     toggles_ = {
-        {"wifi", "Wi-Fi", "WIFI", true},
-        {"bt", "Bluetooth", "BT", true},
-        {"cell", "Cellular", "5G", true},
-        {"airplane", "Airplane", "AIR", false},
-        {"continuum", "Continuum", "DOCK", false},
-        {"flashlight", "Flashlight", "LITE", false},
-        {"battery", "Battery Saver", "BAT", false},
-        {"rotate", "Rotation Lock", "ROT", true}
-    };
-    notifications_ = {
-        {"BriansMail", "Clean-Room Kernel & Shell", "AGPL-3.0-or-later build pipeline verified.", "1:45 PM"},
-        {"Messaging", "Brian Croner", "Testing Live Tile 3D flips & Action Center shade.", "1:42 PM"}
+        {"wifi", "Wi-Fi", "WIFI"},
+        {"bt", "Bluetooth", "BT"},
+        {"cell", "Cellular", "CELL"},
+        {"airplane", "Airplane", "AIR"},
+        {"continuum", "Continuum", "DOCK"},
+        {"flashlight", "Flashlight", "LITE"},
+        {"battery", "Battery saver", "BAT"},
+        {"quiet", "Quiet hours", "MUTE"}
     };
 }
 
@@ -30,7 +28,7 @@ void ActionCenter::update(float dt_seconds) {
     }
     const float speed = 7.5f;
     float diff = target_progress_ - pull_progress_;
-    if (std::abs(diff) > 0.001f) {
+    if (diff != 0.0f) {
         float step = speed * dt_seconds;
         pull_progress_ = (std::abs(diff) <= step)
             ? target_progress_
@@ -60,33 +58,28 @@ void ActionCenter::end_drag() {
     target_progress_ = (pull_progress_ >= 0.30f) ? 1.0f : 0.0f;
 }
 
-void ActionCenter::toggle_setting(const std::string& id) {
-    for (auto& t : toggles_) {
-        if (t.id == id) {
-            t.enabled = !t.enabled;
-            if (id == "airplane" && t.enabled) {
-                for (auto& other : toggles_) {
-                    if (other.id == "wifi" || other.id == "bt" || other.id == "cell") {
-                        other.enabled = false;
-                    }
-                }
-            }
-            break;
-        }
-    }
-}
-
-void ActionCenter::clear_notifications() {
-    notifications_.clear();
-}
-
-bool ActionCenter::is_continuum_enabled() const noexcept {
-    for (const auto& t : toggles_) {
-        if (t.id == "continuum") {
-            return t.enabled;
-        }
-    }
+bool ActionCenter::is_enabled(const std::string& id) const {
+    for (const auto& t : toggles_) if (t.id == id) return t.enabled;
     return false;
+}
+
+void ActionCenter::set_toggle(const std::string& id, bool enabled, bool available) {
+    for (auto& t : toggles_) if (t.id == id) { t.enabled = enabled && available; t.available = available; }
+}
+
+void ActionCenter::notify(const std::string& app, const std::string& title, const std::string& body, const std::string& exec) {
+    std::time_t now = std::time(nullptr);
+    std::tm tm{};
+    localtime_r(&now, &tm);
+    char when[8];
+    std::strftime(when, sizeof when, "%H:%M", &tm);
+    notifications_.insert(notifications_.begin(), {app, title, body, when, exec});
+    if (notifications_.size() > 50) notifications_.resize(50);
+    new_ = true;
+}
+
+void ActionCenter::dismiss(size_t index) {
+    if (index < notifications_.size()) notifications_.erase(notifications_.begin() + (std::ptrdiff_t)index);
 }
 
 } // namespace bswm::shell

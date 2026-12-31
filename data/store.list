@@ -1,0 +1,18 @@
+# Packages the App Store offers: Debian package | name | what it is
+# bswm-install refuses anything that is not listed here.
+foliate|Foliate|Read e-books
+gnome-calculator|GNOME Calculator|Scientific calculator
+gnome-chess|Chess|Play chess against the phone
+gnome-contacts|Contacts|Address book
+gnome-calendar|Calendar|Appointments
+gnome-weather|Weather|Forecasts
+gnome-podcasts|Podcasts|Subscribe and listen
+fractal|Fractal|Matrix chat
+dino-im|Dino|XMPP chat
+epiphany-browser|GNOME Web|Full web browser with scripts
+firefox-esr|Firefox|Full web browser with scripts
+lollypop|Lollypop|Music library
+mpv|mpv|Video player
+evince|Document Viewer|Read PDF files
+keepassxc|KeePassXC|Password manager
+quadrapassel|Quadrapassel|Falling blocks

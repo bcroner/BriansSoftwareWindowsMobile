@@ -59,6 +59,12 @@ public:
     void trigger_flip(size_t index);
     void set_pressed(size_t index, bool pressed);
     void on_touch_scroll(float delta_y);
+    // How far the tiles can scroll, worked out from the last layout.
+    void set_scroll_limit(float limit);
+    // Refreshes the back of every tile with this id.
+    void set_live_text(const std::string& id, const std::string& title, const std::string& text);
+    [[nodiscard]] bool has_tile(const std::string& id) const;
+    [[nodiscard]] bool is_animating() const;
 
     void set_edit_mode(bool enabled) noexcept;
     [[nodiscard]] bool is_edit_mode() const noexcept { return edit_mode_; }
@@ -83,6 +89,7 @@ public:
 private:
     int columns_;
     float scroll_offset_{0.0f};
+    float scroll_limit_{0.0f};
     bool edit_mode_{false};
     int selected_index_{-1};
     int dragging_index_{-1};

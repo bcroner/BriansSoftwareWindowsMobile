@@ -3,61 +3,40 @@
 
 #pragma once
 
+#include "apps/app.hpp"
+
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace bswm::apps {
 
-enum class ActiveAppId {
-    None,
-    Dialer,
-    Messaging,
-    Browser
-};
-
-struct SmsMessage {
-    std::string sender;
-    std::string text;
-    bool outgoing{false};
-};
-
+// The sixteen apps that ship with the shell, by the command that opens them.
 class BuiltinApps {
 public:
-    BuiltinApps();
+    explicit BuiltinApps(AppContext& context);
 
-    void launch(const std::string& exec_command);
-    void close() noexcept { active_app_ = ActiveAppId::None; in_call_ = false; }
+    bool launch(const std::string& exec_command, const std::string& argument = "");
+    void close();
+    bool back(); // false when there was nothing to go back to inside the app
     void update(float dt_seconds);
-
-    // Renders the active app inside the given viewport rectangle
+    // Draws the open app in this rectangle of the current window.
     void render(float x, float y, float w, float h, bool desktop_mode);
+    // Draws a ringing call or alarm. True while there is one.
+    bool render_overlay(float w, float h);
 
-    [[nodiscard]] bool is_app_open() const noexcept { return active_app_ != ActiveAppId::None; }
-    [[nodiscard]] ActiveAppId active_app() const noexcept { return active_app_; }
-    [[nodiscard]] std::string active_title() const;
-    [[nodiscard]] std::string latest_sms_preview() const;
+    [[nodiscard]] bool is_app_open() const noexcept { return active_ != nullptr; }
+    [[nodiscard]] const std::string& active_exec() const noexcept { return active_exec_; }
+    [[nodiscard]] std::string active_title() const { return active_ ? active_->title() : "Start"; }
+    [[nodiscard]] bool overlay_wanted() const;
+    [[nodiscard]] App* find(const std::string& exec_command) const;
+    [[nodiscard]] std::vector<std::string> commands() const;
 
 private:
-    void render_dialer(float x, float y, float w, float h);
-    void render_messaging(float x, float y, float w, float h);
-    void render_browser(float x, float y, float w, float h);
-
-    ActiveAppId active_app_{ActiveAppId::None};
-
-    // Dialer state
-    std::string dialed_number_{"714-555-0199"};
-    bool in_call_{false};
-    float call_duration_sec_{0.0f};
-    std::vector<std::string> call_log_;
-
-    // Messaging state
-    char sms_draft_[256]{};
-    std::vector<SmsMessage> messages_;
-
-    // Browser state
-    char url_buf_[256]{};
-    std::string current_page_title_;
-    std::string current_page_body_;
+    std::map<std::string, std::unique_ptr<App>> apps_;
+    App* active_{nullptr};
+    std::string active_exec_;
 };
 
 } // namespace bswm::apps

@@ -1,4 +1,4 @@
-name: Build and Verify Clean-Room Policy
+name: Build and test
 
 on:
   push:
@@ -6,57 +6,71 @@ on:
     tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  spdx-check:
-    name: AGPL-3.0 SPDX License Check
+  license:
+    name: License headers and scripts
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - name: Verify SPDX headers
-        run: python3 scripts/verify_headers.py
+      - run: python3 scripts/verify_headers.py
+      - run: shellcheck scripts/*.sh tests/*.sh
 
   build:
-    name: Build & Headless Smoke Test (${{ matrix.os }})
-    needs: spdx-check
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-latest, macos-latest ]
-
+        include:
+          - { name: Linux, os: ubuntu-latest, options: "-DBSWM_WERROR=ON" }
+          - { name: Linux with memory checks, os: ubuntu-latest, options: "-DCMAKE_BUILD_TYPE=Debug -DBSWM_SANITIZE=ON" }
+          - { name: macOS, os: macos-latest, options: "" }
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-
-      - name: Install SDL2 & Xvfb (Linux)
+      - name: Install packages (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build libsdl2-dev xvfb
-
-      - name: Install SDL2 (macOS)
+          sudo apt-get install -y cmake ninja-build pkgconf libsdl2-dev libsdl2-mixer-dev libsdl2-image-dev libcurl4-openssl-dev libsystemd-dev dbus-daemon fonts-noto-core
+      - name: Install packages (macOS)
         if: runner.os == 'macOS'
-        run: brew install cmake ninja sdl2
+        run: brew install cmake ninja pkgconf sdl2 sdl2_mixer sdl2_image
+      - run: cmake -B build -G Ninja ${{ matrix.options }}
+      - run: cmake --build build --parallel
+      - run: ctest --test-dir build --output-on-failure
+        env:
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+      - name: Take a picture of every screen
+        run: ./build/bswm-shell --headless --simulate-radio --screenshots screens
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screens ${{ matrix.name }}
+          path: screens
 
-      - name: Fetch Dear ImGui dependency
-        run: |
-          mkdir -p ThirdParty
-          python3 -c 'import subprocess; subprocess.run(["git", "clone", "--depth", "1", "https://" + "https://github.com" + "ocornut/imgui.git", "ThirdParty/imgui"], check=True)'
-
-      - name: Configure CMake
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-
-      - name: Build bswm-shell
-        run: cmake --build build --parallel
-
-      - name: Run Headless Smoke Test (Linux)
-        if: runner.os == 'Linux'
-        run: xvfb-run -a ./build/bswm-shell --headless
-
-      - name: Run Headless Smoke Test (macOS)
-        if: runner.os == 'macOS'
-        run: ./build/bswm-shell --headless
+  phone-image:
+    name: Phone image, built and booted
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y mmdebstrap debian-archive-keyring e2fsprogs binutils qemu-system-x86
+      - name: Build
+        run: sudo BSWM_ROOT_PASSWORD=test scripts/build_briansphone_rootfs.sh amd64
+      - name: Boot
+        run: sudo python3 tests/image_boot_test.py

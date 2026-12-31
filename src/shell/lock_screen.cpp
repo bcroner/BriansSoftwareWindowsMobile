@@ -16,7 +16,7 @@ void LockScreen::update(float dt_seconds) {
 }
 
 void LockScreen::begin_swipe_up(float start_y) {
-    if (!locked_) {
+    if (!locked_ || asking_pin_) {
         return;
     }
     dragging_ = true;
@@ -37,7 +37,8 @@ void LockScreen::end_swipe_up() {
     }
     dragging_ = false;
     if (unlock_progress_ >= 0.35f) {
-        unlock();
+        if (pin_required_) { asking_pin_ = true; unlock_progress_ = 0.0f; }
+        else unlock();
     }
 }
 
