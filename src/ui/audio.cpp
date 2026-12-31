@@ -4,7 +4,6 @@
 #include "ui/audio.hpp"
 
 #include <SDL.h>
-#include <SDL_mixer.h>
 
 #include <algorithm>
 #include <cmath>

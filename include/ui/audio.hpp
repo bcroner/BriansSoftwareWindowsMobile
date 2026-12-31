@@ -3,12 +3,11 @@
 
 #pragma once
 
+#include <SDL_mixer.h>
+
 #include <map>
 #include <string>
 #include <vector>
-
-struct Mix_Chunk;
-struct _Mix_Music;
 
 namespace bswm::ui {
 
@@ -40,7 +39,7 @@ private:
     Mix_Chunk* chunk(Tone tone);
     bool open_{false}, paused_{false}, held_{false};
     int looping_{-1};
-    _Mix_Music* music_{nullptr};
+    Mix_Music* music_{nullptr};
     std::map<int, Mix_Chunk*> chunks_;
     std::map<int, std::vector<short>> pcm_;
 };
