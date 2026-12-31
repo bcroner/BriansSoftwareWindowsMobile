@@ -20,6 +20,8 @@ find_package(CURL REQUIRED)
 pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2>=2.0.18)
 pkg_check_modules(SDL2_MIXER REQUIRED IMPORTED_TARGET SDL2_mixer)
 pkg_check_modules(SDL2_IMAGE REQUIRED IMPORTED_TARGET SDL2_image)
+# Homebrew's package file does not name the folder this library is in.
+find_library(SDL2_MIXER_LIBRARY NAMES SDL2_mixer HINTS ${SDL2_MIXER_LIBRARY_DIRS} ${SDL2_LIBRARY_DIRS} ${SDL2_MIXER_LIBDIR} REQUIRED)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     pkg_check_modules(SYSTEMD IMPORTED_TARGET libsystemd>=240)
     if(NOT SYSTEMD_FOUND)
@@ -119,7 +121,7 @@ add_executable(bswm-shell
     src/apps/store.cpp
     src/apps/terminal.cpp)
 target_link_libraries(bswm-shell PRIVATE bswm_options bswm_core bswm_net bswm_imgui
-    PkgConfig::SDL2_MIXER PkgConfig::SDL2_IMAGE $<$<PLATFORM_ID:Linux>:util>)
+    PkgConfig::SDL2_MIXER ${SDL2_MIXER_LIBRARY} PkgConfig::SDL2_IMAGE $<$<PLATFORM_ID:Linux>:util>)
 
 install(TARGETS bswm-shell RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES data/store.list DESTINATION ${CMAKE_INSTALL_DATADIR}/bswm)

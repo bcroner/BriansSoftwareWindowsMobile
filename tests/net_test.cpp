@@ -22,9 +22,15 @@ static void put16(Bytes& b, unsigned v) { b.push_back((uint8_t)(v >> 8)); b.push
 static void put32(Bytes& b, uint32_t v) { put16(b, v >> 16); put16(b, v & 0xFFFF); }
 static uint32_t get32(const uint8_t* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 
-static Bytes ip_frame(uint8_t proto, uint32_t src, uint32_t dst, const Bytes& payload) {
-    Bytes f(kPhone, kPhone + 6);
+static Bytes to_phone() {
+    Bytes f;
+    f.reserve(1600);
+    f.insert(f.end(), kPhone, kPhone + 6);
     f.insert(f.end(), kRouter, kRouter + 6);
+    return f;
+}
+static Bytes ip_frame(uint8_t proto, uint32_t src, uint32_t dst, const Bytes& payload) {
+    Bytes f = to_phone();
     put16(f, 0x0800);
     f.push_back(0x45); f.push_back(0);
     put16(f, 20 + (unsigned)payload.size());
@@ -49,8 +55,7 @@ static int send_frame(const void* p, uint32_t n) {
     const auto* f = static_cast<const uint8_t*>(p);
     if (n < 42) return -1;
     if (f[12] == 8 && f[13] == 6) {
-        Bytes r(kPhone, kPhone + 6);
-        r.insert(r.end(), kRouter, kRouter + 6);
+        Bytes r = to_phone();
         put16(r, 0x0806); put16(r, 1); put16(r, 0x0800); r.push_back(6); r.push_back(4); put16(r, 2);
         r.insert(r.end(), kRouter, kRouter + 6);
         r.insert(r.end(), f + 38, f + 42);

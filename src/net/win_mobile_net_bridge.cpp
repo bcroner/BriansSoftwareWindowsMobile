@@ -27,7 +27,6 @@ namespace {
 std::mutex g_lock; // bs_net keeps its state in globals
 bs_net_nic_ops_t g_card{};
 bool g_running = false;
-int g_tap = -1;
 
 // bs_net trusts the lengths written inside a packet. Anything that claims to be
 // longer than it is, or has IP options, is dropped here before it gets there.
@@ -49,6 +48,7 @@ int checked_recv(void* buf, uint32_t max) {
 }
 
 #if defined(__linux__)
+int g_tap = -1;
 int tap_send(const void* p, uint32_t n) { return (int)::write(g_tap, p, n); }
 int tap_recv(void* p, uint32_t n) { ssize_t r = ::read(g_tap, p, n); return r > 0 ? (int)r : 0; }
 void tap_mac(uint8_t m[6]) { const uint8_t v[6] = {0x02, 0x42, 0x53, 0x57, 0x4D, 0x01}; std::memcpy(m, v, 6); }

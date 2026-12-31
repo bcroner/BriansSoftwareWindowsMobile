@@ -39,8 +39,8 @@ public:
 private:
 #if defined(__linux__)
     static int ctl(int fd, unsigned long r, void* a) { int e; do e = ::ioctl(fd, r, a); while (e < 0 && errno == EINTR); return e; }
-#endif
     int fd_{-1};
+#endif
     struct Map { void* p; size_t n; };
     std::vector<Map> maps_;
 };
