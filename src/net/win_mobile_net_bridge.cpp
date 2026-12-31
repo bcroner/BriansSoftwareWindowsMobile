@@ -4,6 +4,7 @@
 #include "net/win_mobile_net_bridge.hpp"
 #include "core/text.hpp"
 
+#include <chrono>
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
@@ -28,8 +29,8 @@ std::mutex g_lock; // bs_net keeps its state in globals
 bs_net_nic_ops_t g_card{};
 bool g_running = false;
 
-// bs_net trusts the lengths written inside a packet. Anything that claims to be
-// longer than it is, or has IP options, is dropped here before it gets there.
+// A second check on the lengths written inside a packet, which bs_net also checks:
+// anything that claims to be longer than it is, or has IP options, is dropped here.
 int checked_recv(void* buf, uint32_t max) {
     int n = g_card.recv_frame(buf, max);
     if (n <= 0) return 0;
@@ -55,6 +56,12 @@ void tap_mac(uint8_t m[6]) { const uint8_t v[6] = {0x02, 0x42, 0x53, 0x57, 0x4D,
 #endif
 void log_line(const char* s) { std::fputs(s, stderr); }
 
+// Real time limits, however fast this computer polls.
+uint32_t clock_ms() {
+    using namespace std::chrono;
+    return static_cast<uint32_t>(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+}
+
 } // namespace
 
 void BriansNet::start(const bs_net_nic_ops_t& card) {
@@ -62,6 +69,7 @@ void BriansNet::start(const bs_net_nic_ops_t& card) {
     g_card = card;
     bs_net_nic_ops_t ops = card;
     ops.recv_frame = checked_recv;
+    if (!ops.now_ms) ops.now_ms = clock_ms;
     bs_net_init(&ops);
     g_running = true;
 }
@@ -76,7 +84,7 @@ bool BriansNet::open_tap(const std::string& name, std::string& error) {
     std::memcpy(r.ifr_name, name.c_str(), name.size());
     if (::ioctl(fd, TUNSETIFF, &r) < 0) { error = std::strerror(errno); ::close(fd); return false; }
     g_tap = fd;
-    start({tap_send, tap_recv, tap_mac, log_line});
+    start({tap_send, tap_recv, tap_mac, log_line, clock_ms});
     return true;
 #else
     (void)name;
@@ -104,7 +112,6 @@ BriansNet::Page BriansNet::get(const std::string& url) {
     std::string host = rest.substr(0, cut), path = cut == std::string::npos ? "/" : rest.substr(cut);
     if (path[0] == '?') path = "/" + path;
     if (core::ends_with(host, ":80")) host.resize(host.size() - 3);
-    // bs_net builds its request in a 512-byte buffer and its DNS query in another.
     bool label_ok = !host.empty() && host.size() <= 200 && host.find(':') == std::string::npos;
     for (const auto& l : core::split(host, '.')) label_ok = label_ok && !l.empty() && l.size() <= 63;
     bool clean = std::none_of(rest.begin(), rest.end(), [](unsigned char c) { return c <= ' ' || c == 127; });
@@ -118,6 +125,7 @@ BriansNet::Page BriansNet::get(const std::string& url) {
         n = bs_net_http_get(host.c_str(), path.c_str(), buf.data(), (int)buf.size());
     }
     if (n == -1) { page.error = "Could not find " + host; return page; }
+    if (n == BS_NET_ERR_RESET) { page.error = host + " closed the connection early"; return page; }
     if (n <= 0) { page.error = "No answer from " + host; return page; }
     std::string raw(buf.data(), (size_t)n);
     size_t split_at = raw.find("\r\n\r\n");
