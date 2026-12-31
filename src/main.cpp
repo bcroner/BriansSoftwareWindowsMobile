@@ -96,16 +96,23 @@ int smoke_test(SDL_Window* window, SDL_Renderer* renderer, bswm::shell::ShellApp
     if (!folder.empty()) std::filesystem::create_directories(folder);
     auto screen = [&](const std::string& name) {
         size_t corners = 0;
+        // Draw into a picture rather than the window: without a display, not
+        // every SDL release gives a resized window a surface of the new size.
+        int w = 1, h = 1;
+        SDL_GetWindowSize(window, &w, &h);
+        SDL_Texture* canvas = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w, h);
+        if (!canvas || SDL_SetRenderTarget(renderer, canvas) != 0) { std::fprintf(stderr, "No canvas for %s: %s\n", name.c_str(), SDL_GetError()); ++failures; }
         for (int i = 0; i < 40; ++i, ++frames) {
             SDL_Event e;
             while (SDL_PollEvent(&e)) shell.event(e);
-            if (i) SDL_RenderPresent(renderer); // not after the last frame, whose picture is taken
             draw_frame(window, renderer, shell, 1 / 60.0f);
             corners = (size_t)ImGui::GetDrawData()->TotalVtxCount;
             SDL_Delay(1);
         }
         if (corners < 50) { std::fprintf(stderr, "Screen %s drew nothing\n", name.c_str()); ++failures; }
         if (!folder.empty() && !save_picture(renderer, std::filesystem::path(folder) / (name + ".png"))) { std::fprintf(stderr, "Could not save %s: %s\n", name.c_str(), SDL_GetError()); ++failures; }
+        SDL_SetRenderTarget(renderer, nullptr);
+        SDL_DestroyTexture(canvas);
     };
     screen("lock");
     shell.unlock_for_test();
