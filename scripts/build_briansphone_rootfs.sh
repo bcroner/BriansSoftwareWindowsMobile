@@ -140,7 +140,7 @@ exec apt-get install -y -q --no-install-recommends -- "$1"
 HELPER
 chmod 0755 "$O/usr/local/sbin/bswm-install"
 
-PACKAGES=systemd,systemd-sysv,systemd-timesyncd,udev,dbus,polkitd,libpam-systemd,login,cage,modemmanager,network-manager,wpasupplicant,bluez,pipewire,pipewire-alsa,wireplumber,mobile-broadband-provider-info,fonts-noto-core,ca-certificates,tzdata,e2fsprogs,libsdl2-2.0-0,libsdl2-mixer-2.0-0,libsdl2-image-2.0-0,libcurl4,libsystemd0,libgl1-mesa-dri,seatd
+PACKAGES=systemd,systemd-sysv,systemd-timesyncd,udev,dbus,polkitd,libpam-systemd,login,procps,cage,modemmanager,network-manager,wpasupplicant,bluez,pipewire,pipewire-alsa,wireplumber,mobile-broadband-provider-info,fonts-noto-core,ca-certificates,tzdata,e2fsprogs,libsdl2-2.0-0,libsdl2-mixer-2.0-0,libsdl2-image-2.0-0,libcurl4,libsystemd0,libgl1-mesa-dri,seatd
 [[ "$KERNEL" == none ]] || PACKAGES+=",${KERNEL},initramfs-tools"
 
 echo "==> Building the ${ARCH} system (${SUITE})"

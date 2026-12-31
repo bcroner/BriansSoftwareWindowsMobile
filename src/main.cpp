@@ -99,6 +99,7 @@ int smoke_test(SDL_Window* window, SDL_Renderer* renderer, bswm::shell::ShellApp
         for (int i = 0; i < 40; ++i, ++frames) {
             SDL_Event e;
             while (SDL_PollEvent(&e)) shell.event(e);
+            if (i) SDL_RenderPresent(renderer); // not after the last frame, whose picture is taken
             draw_frame(window, renderer, shell, 1 / 60.0f);
             corners = (size_t)ImGui::GetDrawData()->TotalVtxCount;
             SDL_Delay(1);
